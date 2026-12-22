@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.DS_Store
+.streamlit/secrets.toml
+.live_cache/
+data/raw/
+data/*.duckdb
+data/*.duckdb.wal
+eval/results_oracle/
+eval/cache/

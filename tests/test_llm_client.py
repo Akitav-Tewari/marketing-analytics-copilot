@@ -10,7 +10,7 @@ except ImportError:
     import httpx
 
 from copilot import agent
-from copilot.llm import ClaudeClient
+from copilot.llm import ClaudeClient, pack
 
 pytestmark = pytest.mark.needs_db
 
@@ -53,3 +53,16 @@ def test_sdk_request_and_cache(tmp_path):
     again = agent.ask("How many deals were won?", "olist_funnel", cfg, ClaudeClient(cache_dir=tmp_path / "cache",
                                                                                     offline=True))
     assert again["rows"] == [[842]] and again["cached_calls"] == 2 and len(seen) == 2
+
+
+def test_packed_cache_replays_without_the_files(tmp_path):
+    seen = []
+    client = make_client(tmp_path, seen)
+    cfg = agent.Config(name="t", model="claude-haiku-4-5-20251001", mode="copilot")
+    agent.ask("How many deals were won?", "olist_funnel", cfg, client)
+    assert pack(tmp_path / "cache") == 2
+    for f in (tmp_path / "cache").glob("*.json"):
+        f.unlink()
+    out = agent.ask("How many deals were won?", "olist_funnel", cfg,
+                    ClaudeClient(cache_dir=tmp_path / "cache", offline=True))
+    assert out["rows"] == [[842]] and out["cached_calls"] == 2 and len(seen) == 2

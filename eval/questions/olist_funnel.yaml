@@ -1,0 +1,298 @@
+# Test questions for the Olist marketing funnel database.
+# Each answerable question has a reference query (gold_sql). A generated query passes when its
+# result holds the same values as the reference result; see eval/compare.py for the rules.
+# Where a question has two defensible readings, alt_gold_sql gives the other accepted answer.
+# Categories: simple, join, time, definition, multi_step, unanswerable.
+
+- id: olist_01
+  category: simple
+  question: How many marketing qualified leads are in the data?
+  gold_sql: SELECT count(*) AS mqls FROM marketing_qualified_leads
+
+- id: olist_02
+  category: simple
+  question: How many leads came from paid search?
+  gold_sql: SELECT count(*) AS leads FROM marketing_qualified_leads WHERE origin = 'paid_search'
+
+- id: olist_03
+  category: simple
+  question: How many deals did the sales team win in total?
+  gold_sql: SELECT count(*) AS won_deals FROM closed_deals
+
+- id: olist_04
+  category: simple
+  question: Which landing page brought in the most leads, and how many?
+  gold_sql: |
+    SELECT landing_page_id, count(*) AS leads
+    FROM marketing_qualified_leads
+    GROUP BY landing_page_id
+    ORDER BY leads DESC
+    LIMIT 1
+
+- id: olist_05
+  category: simple
+  question: How many of the won sellers are manufacturers?
+  gold_sql: SELECT count(*) AS manufacturers FROM closed_deals WHERE business_type = 'manufacturer'
+
+- id: olist_06
+  category: simple
+  question: How many different sales reps have closed at least one deal?
+  gold_sql: SELECT count(DISTINCT sr_id) AS sales_reps FROM closed_deals
+
+- id: olist_07
+  category: join
+  question: How many won deals came from each lead origin?
+  gold_sql: |
+    SELECT coalesce(m.origin, 'unknown') AS origin, count(*) AS won_deals
+    FROM closed_deals d
+    JOIN marketing_qualified_leads m ON m.mql_id = d.mql_id
+    GROUP BY 1
+
+- id: olist_08
+  category: join
+  question: Which Brazilian state has the most acquired sellers?
+  gold_sql: |
+    SELECT s.seller_state, count(*) AS sellers
+    FROM closed_deals d
+    JOIN sellers s ON s.seller_id = d.seller_id
+    GROUP BY s.seller_state
+    ORDER BY sellers DESC
+    LIMIT 1
+
+- id: olist_09
+  category: join
+  question: How many items have acquired sellers sold in total?
+  gold_sql: |
+    SELECT count(*) AS items_sold
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+
+- id: olist_10
+  category: join
+  question: How many distinct customers have bought from acquired sellers?
+  gold_sql: |
+    SELECT count(DISTINCT c.customer_unique_id) AS customers
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    JOIN customers c ON c.customer_id = o.customer_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+  alt_gold_sql:
+    # also accepted: counting customers whose orders were later canceled
+    - |
+      SELECT count(DISTINCT c.customer_unique_id) AS customers
+      FROM closed_deals d
+      JOIN order_items oi ON oi.seller_id = d.seller_id
+      JOIN orders o ON o.order_id = oi.order_id
+      JOIN customers c ON c.customer_id = o.customer_id
+
+- id: olist_11
+  category: join
+  question: Which business segment of acquired sellers has generated the most GMV, and how much?
+  gold_sql: |
+    SELECT d.business_segment, sum(oi.price) AS gmv
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    GROUP BY d.business_segment
+    ORDER BY gmv DESC
+    LIMIT 1
+
+- id: olist_12
+  category: join
+  question: Which sales development rep's won leads have generated the most GMV, and how much?
+  gold_sql: |
+    SELECT d.sdr_id, sum(oi.price) AS gmv
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    GROUP BY d.sdr_id
+    ORDER BY gmv DESC
+    LIMIT 1
+
+- id: olist_13
+  category: time
+  question: How many leads first contacted us in March 2018?
+  gold_sql: |
+    SELECT count(*) AS leads
+    FROM marketing_qualified_leads
+    WHERE first_contact_date >= DATE '2018-03-01' AND first_contact_date < DATE '2018-04-01'
+
+- id: olist_14
+  category: time
+  question: Which month had the most deals won, and how many?
+  gold_sql: |
+    SELECT date_trunc('month', won_date) AS month, count(*) AS won_deals
+    FROM closed_deals
+    GROUP BY 1
+    ORDER BY won_deals DESC
+    LIMIT 1
+
+- id: olist_15
+  category: time
+  question: How many leads were won within 30 days of first contact?
+  gold_sql: |
+    SELECT count(*) AS leads
+    FROM closed_deals d
+    JOIN marketing_qualified_leads m ON m.mql_id = d.mql_id
+    WHERE date_diff('day', m.first_contact_date, CAST(d.won_date AS DATE)) BETWEEN 0 AND 30
+  alt_gold_sql:
+    # also accepted: including the one deal recorded as won before its first contact date
+    - |
+      SELECT count(*) AS leads
+      FROM closed_deals d
+      JOIN marketing_qualified_leads m ON m.mql_id = d.mql_id
+      WHERE date_diff('day', m.first_contact_date, CAST(d.won_date AS DATE)) <= 30
+
+- id: olist_16
+  category: time
+  question: What was the GMV of acquired sellers in each month from January to June 2018?
+  gold_sql: |
+    SELECT date_trunc('month', o.order_purchase_timestamp) AS month, sum(oi.price) AS gmv
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= TIMESTAMP '2018-01-01'
+      AND o.order_purchase_timestamp < TIMESTAMP '2018-07-01'
+    GROUP BY 1
+
+- id: olist_17
+  category: time
+  question: What is the median number of days from first contact to winning the deal?
+  gold_sql: |
+    SELECT median(date_diff('day', m.first_contact_date, CAST(d.won_date AS DATE))) AS median_days
+    FROM closed_deals d
+    JOIN marketing_qualified_leads m ON m.mql_id = d.mql_id
+
+- id: olist_18
+  category: definition
+  question: What is our overall lead conversion rate?
+  gold_sql: |
+    SELECT count(d.mql_id) * 1.0 / count(*) AS conversion_rate
+    FROM marketing_qualified_leads m
+    LEFT JOIN closed_deals d ON d.mql_id = m.mql_id
+
+- id: olist_19
+  category: definition
+  question: What is the lead conversion rate for each origin?
+  gold_sql: |
+    SELECT coalesce(m.origin, 'unknown') AS origin, count(d.mql_id) * 1.0 / count(*) AS conversion_rate
+    FROM marketing_qualified_leads m
+    LEFT JOIN closed_deals d ON d.mql_id = m.mql_id
+    GROUP BY 1
+
+- id: olist_20
+  category: definition
+  question: What was the lead conversion rate for leads first contacted in each month of 2018?
+  gold_sql: |
+    SELECT date_trunc('month', m.first_contact_date) AS month, count(d.mql_id) * 1.0 / count(*) AS conversion_rate
+    FROM marketing_qualified_leads m
+    LEFT JOIN closed_deals d ON d.mql_id = m.mql_id
+    WHERE m.first_contact_date >= DATE '2018-01-01' AND m.first_contact_date < DATE '2019-01-01'
+    GROUP BY 1
+
+- id: olist_21
+  category: definition
+  question: What is the average declared monthly revenue of won sellers?
+  gold_sql: |
+    SELECT avg(declared_monthly_revenue) AS avg_declared_monthly_revenue
+    FROM closed_deals
+    WHERE declared_monthly_revenue > 0
+
+- id: olist_22
+  category: definition
+  question: How many acquired sellers are active?
+  gold_sql: |
+    SELECT count(DISTINCT d.seller_id) AS active_sellers
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+
+- id: olist_23
+  category: definition
+  question: What share of delivered orders containing items from acquired sellers arrived on time?
+  gold_sql: |
+    SELECT avg(CASE WHEN o.order_delivered_customer_date <= o.order_estimated_delivery_date THEN 1.0 ELSE 0.0 END) AS on_time_share
+    FROM orders o
+    WHERE o.order_status = 'delivered'
+      AND o.order_delivered_customer_date IS NOT NULL
+      AND o.order_id IN (SELECT oi.order_id FROM order_items oi JOIN closed_deals d ON d.seller_id = oi.seller_id)
+
+- id: olist_24
+  category: multi_step
+  question: What share of all won deals does each lead origin account for?
+  gold_sql: |
+    SELECT coalesce(m.origin, 'unknown') AS origin, count(*) * 1.0 / sum(count(*)) OVER () AS share_of_won_deals
+    FROM closed_deals d
+    JOIN marketing_qualified_leads m ON m.mql_id = d.mql_id
+    GROUP BY 1
+
+- id: olist_25
+  category: multi_step
+  question: Which five acquired sellers had the highest GMV, and what business segment is each in?
+  gold_sql: |
+    SELECT d.seller_id, d.business_segment, sum(oi.price) AS gmv
+    FROM closed_deals d
+    JOIN order_items oi ON oi.seller_id = d.seller_id
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    GROUP BY d.seller_id, d.business_segment
+    ORDER BY gmv DESC
+    LIMIT 5
+
+- id: olist_26
+  category: multi_step
+  question: For each lead type, what is the GMV per won lead, counting won leads that have not sold anything? Leave out won leads with no lead type.
+  gold_sql: |
+    WITH seller_gmv AS (
+      SELECT oi.seller_id, sum(oi.price) AS gmv
+      FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      GROUP BY oi.seller_id
+    )
+    SELECT d.lead_type, coalesce(sum(g.gmv), 0) / count(*) AS gmv_per_won_lead
+    FROM closed_deals d
+    LEFT JOIN seller_gmv g ON g.seller_id = d.seller_id
+    WHERE d.lead_type IS NOT NULL
+    GROUP BY d.lead_type
+
+- id: olist_27
+  category: multi_step
+  question: Of the won leads that came from social, what share became active sellers?
+  gold_sql: |
+    WITH active AS (
+      SELECT DISTINCT oi.seller_id
+      FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    )
+    SELECT count(a.seller_id) * 1.0 / count(*) AS active_share
+    FROM closed_deals d
+    JOIN marketing_qualified_leads m ON m.mql_id = d.mql_id
+    LEFT JOIN active a ON a.seller_id = d.seller_id
+    WHERE m.origin = 'social'
+
+- id: olist_28
+  category: unanswerable
+  question: What was our cost per lead from paid search?
+  answerable: false
+  note: The data has no marketing spend.
+
+- id: olist_29
+  category: unanswerable
+  question: Which email campaign brought in the most leads?
+  answerable: false
+  note: Leads record the channel (origin) but not the campaign.
+
+- id: olist_30
+  category: unanswerable
+  question: What is the click-through rate of our ads to the landing pages?
+  answerable: false
+  note: There are no ad impressions or clicks in the data.

@@ -1,0 +1,349 @@
+# Test questions for the simulated Kestrel B2B marketing warehouse.
+# Each answerable question has a reference query (gold_sql). A generated query passes when its
+# result holds the same values as the reference result; see eval/compare.py for the rules.
+# Where a question has two defensible readings, alt_gold_sql gives the other accepted answer.
+# Categories: simple, join, time, definition, multi_step, unanswerable.
+
+- id: b2b_01
+  category: simple
+  question: How many marketing campaigns have we run?
+  gold_sql: SELECT count(*) AS campaigns FROM campaigns
+
+- id: b2b_02
+  category: simple
+  question: How many campaigns targeted Europe specifically?
+  gold_sql: SELECT count(*) AS campaigns FROM campaigns WHERE region = 'Europe'
+
+- id: b2b_03
+  category: simple
+  question: What is the total planned budget of our trade show campaigns?
+  gold_sql: SELECT sum(budget_usd) AS planned_budget_usd FROM campaigns WHERE channel = 'trade_show'
+
+- id: b2b_04
+  category: simple
+  question: How many contacts do we have at C-suite level?
+  gold_sql: |
+    SELECT count(*) AS contacts
+    FROM contacts c
+    JOIN accounts a ON a.account_id = c.account_id
+    WHERE c.job_level = 'C-suite' AND NOT a.is_test
+
+- id: b2b_05
+  category: simple
+  question: How many accounts are on the ABM target list?
+  gold_sql: SELECT count(*) AS target_accounts FROM accounts WHERE is_target_account AND NOT is_test
+
+- id: b2b_06
+  category: simple
+  question: How many opportunities are open right now?
+  gold_sql: |
+    SELECT count(*) AS open_opportunities
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE o.stage NOT IN ('closed_won', 'closed_lost') AND NOT a.is_test
+
+- id: b2b_07
+  category: join
+  question: How many leads have our content syndication campaigns created?
+  gold_sql: |
+    SELECT count(*) AS leads
+    FROM leads l
+    JOIN campaigns c ON c.campaign_id = l.lead_source_campaign_id
+    JOIN contacts ct ON ct.contact_id = l.contact_id
+    JOIN accounts a ON a.account_id = ct.account_id
+    WHERE c.channel = 'content_syndication' AND NOT a.is_test
+
+- id: b2b_08
+  category: join
+  question: Which product line has the most won deals, and how many?
+  gold_sql: |
+    SELECT o.product_line, count(*) AS won_deals
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE o.stage = 'closed_won' AND NOT a.is_test
+    GROUP BY o.product_line
+    ORDER BY won_deals DESC
+    LIMIT 1
+
+- id: b2b_09
+  category: join
+  question: How many webinar touchpoints did contacts at ABM target accounts have?
+  gold_sql: |
+    SELECT count(*) AS touchpoints
+    FROM touchpoints t
+    JOIN campaigns c ON c.campaign_id = t.campaign_id
+    JOIN contacts ct ON ct.contact_id = t.contact_id
+    JOIN accounts a ON a.account_id = ct.account_id
+    WHERE c.channel = 'webinar' AND a.is_target_account AND NOT a.is_test
+
+- id: b2b_10
+  category: join
+  question: How many opportunities have trade show campaigns sourced?
+  gold_sql: |
+    SELECT count(*) AS opportunities
+    FROM opportunities o
+    JOIN campaigns c ON c.campaign_id = o.primary_campaign_id
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE c.channel = 'trade_show' AND NOT a.is_test
+
+- id: b2b_11
+  category: join
+  question: How many leads have come from contacts at data centre companies?
+  gold_sql: |
+    SELECT count(*) AS leads
+    FROM leads l
+    JOIN contacts ct ON ct.contact_id = l.contact_id
+    JOIN accounts a ON a.account_id = ct.account_id
+    WHERE a.industry = 'data_centres' AND NOT a.is_test
+
+- id: b2b_12
+  category: join
+  question: Which job level has produced the most MQLs, and how many?
+  gold_sql: |
+    SELECT ct.job_level, count(*) AS mqls
+    FROM leads l
+    JOIN contacts ct ON ct.contact_id = l.contact_id
+    JOIN accounts a ON a.account_id = ct.account_id
+    WHERE l.mql_date IS NOT NULL AND NOT a.is_test
+    GROUP BY ct.job_level
+    ORDER BY mqls DESC
+    LIMIT 1
+
+- id: b2b_13
+  category: time
+  question: How much did we spend on marketing in FY2025?
+  gold_sql: |
+    SELECT sum(spend_usd) AS spend_usd
+    FROM campaign_spend_weekly
+    WHERE week_start BETWEEN DATE '2024-04-01' AND DATE '2025-03-31'
+
+- id: b2b_14
+  category: time
+  question: How many opportunities were created in Q3 of FY2026?
+  gold_sql: |
+    SELECT count(*) AS opportunities
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE o.created_date BETWEEN DATE '2025-10-01' AND DATE '2025-12-31' AND NOT a.is_test
+
+- id: b2b_15
+  category: time
+  question: What was won revenue in each fiscal year? Give the fiscal year as a number, such as 2025.
+  gold_sql: |
+    SELECT CASE WHEN month(o.close_date) >= 4 THEN year(o.close_date) + 1 ELSE year(o.close_date) END AS fiscal_year,
+           sum(o.amount_usd) AS won_revenue_usd
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE o.stage = 'closed_won' AND NOT a.is_test
+    GROUP BY 1
+
+- id: b2b_16
+  category: time
+  question: How many MQLs did we get last fiscal year?
+  gold_sql: |
+    SELECT count(*) AS mqls
+    FROM leads l
+    JOIN contacts ct ON ct.contact_id = l.contact_id
+    JOIN accounts a ON a.account_id = ct.account_id
+    WHERE l.mql_date BETWEEN DATE '2024-04-01' AND DATE '2025-03-31' AND NOT a.is_test
+
+- id: b2b_17
+  category: time
+  question: Which month of calendar year 2025 had the most website sessions, and how many?
+  gold_sql: |
+    SELECT date_trunc('month', traffic_date) AS month, sum(sessions) AS sessions
+    FROM web_traffic_daily
+    WHERE traffic_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    GROUP BY 1
+    ORDER BY sessions DESC
+    LIMIT 1
+
+- id: b2b_18
+  category: definition
+  question: What is the click-through rate of our paid search campaigns?
+  gold_sql: |
+    SELECT sum(s.clicks) * 1.0 / sum(s.impressions) AS ctr
+    FROM campaign_spend_weekly s
+    JOIN campaigns c ON c.campaign_id = s.campaign_id
+    WHERE c.channel = 'paid_search' AND s.impressions IS NOT NULL
+
+- id: b2b_19
+  category: definition
+  question: What was the MQL to SQL conversion rate for leads that became MQLs in FY2025?
+  gold_sql: |
+    SELECT count(l.sql_date) * 1.0 / count(*) AS mql_to_sql_rate
+    FROM leads l
+    JOIN contacts ct ON ct.contact_id = l.contact_id
+    JOIN accounts a ON a.account_id = ct.account_id
+    WHERE l.mql_date BETWEEN DATE '2024-04-01' AND DATE '2025-03-31' AND NOT a.is_test
+
+- id: b2b_20
+  category: definition
+  question: What is the cost per MQL for each channel?
+  gold_sql: |
+    WITH spend AS (
+      SELECT c.channel, sum(s.spend_usd) AS spend_usd
+      FROM campaign_spend_weekly s JOIN campaigns c ON c.campaign_id = s.campaign_id
+      GROUP BY c.channel
+    ), mqls AS (
+      SELECT c.channel, count(*) AS mqls
+      FROM leads l
+      JOIN campaigns c ON c.campaign_id = l.lead_source_campaign_id
+      JOIN contacts ct ON ct.contact_id = l.contact_id
+      JOIN accounts a ON a.account_id = ct.account_id
+      WHERE l.mql_date IS NOT NULL AND NOT a.is_test
+      GROUP BY c.channel
+    )
+    SELECT spend.channel, spend.spend_usd / mqls.mqls AS cost_per_mql
+    FROM spend JOIN mqls ON mqls.channel = spend.channel
+
+- id: b2b_21
+  category: definition
+  question: What is our win rate by region for opportunities that closed in FY2026?
+  gold_sql: |
+    SELECT a.region,
+           count(*) FILTER (WHERE o.stage = 'closed_won') * 1.0
+             / count(*) FILTER (WHERE o.stage IN ('closed_won', 'closed_lost')) AS win_rate
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE o.close_date BETWEEN DATE '2025-04-01' AND DATE '2026-03-31' AND NOT a.is_test
+    GROUP BY a.region
+
+- id: b2b_22
+  category: definition
+  question: What is the average sales cycle in days for gas turbine deals?
+  gold_sql: |
+    SELECT avg(date_diff('day', o.created_date, o.close_date)) AS avg_sales_cycle_days
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    WHERE o.product_line = 'gas_turbines' AND o.stage = 'closed_won' AND NOT a.is_test
+
+- id: b2b_23
+  category: definition
+  question: What is the engagement rate of website traffic from paid social?
+  gold_sql: |
+    SELECT sum(engaged_sessions) * 1.0 / sum(sessions) AS engagement_rate
+    FROM web_traffic_daily
+    WHERE channel = 'paid_social'
+
+- id: b2b_24
+  category: multi_step
+  question: What is the marketing ROI of each channel?
+  gold_sql: |
+    WITH spend AS (
+      SELECT c.channel, sum(s.spend_usd) AS spend_usd
+      FROM campaign_spend_weekly s JOIN campaigns c ON c.campaign_id = s.campaign_id
+      GROUP BY c.channel
+    ), won AS (
+      SELECT c.channel, sum(o.amount_usd) AS won_usd
+      FROM opportunities o
+      JOIN campaigns c ON c.campaign_id = o.primary_campaign_id
+      JOIN accounts a ON a.account_id = o.account_id
+      WHERE o.stage = 'closed_won' AND NOT a.is_test
+      GROUP BY c.channel
+    )
+    SELECT spend.channel, coalesce(won.won_usd, 0) / spend.spend_usd AS marketing_roi
+    FROM spend LEFT JOIN won ON won.channel = spend.channel
+  alt_gold_sql:
+    # also accepted: leaving out channels with no won revenue
+    - |
+      WITH spend AS (
+        SELECT c.channel, sum(s.spend_usd) AS spend_usd
+        FROM campaign_spend_weekly s JOIN campaigns c ON c.campaign_id = s.campaign_id
+        GROUP BY c.channel
+      ), won AS (
+        SELECT c.channel, sum(o.amount_usd) AS won_usd
+        FROM opportunities o
+        JOIN campaigns c ON c.campaign_id = o.primary_campaign_id
+        JOIN accounts a ON a.account_id = o.account_id
+        WHERE o.stage = 'closed_won' AND NOT a.is_test
+        GROUP BY c.channel
+      )
+      SELECT spend.channel, won.won_usd / spend.spend_usd AS marketing_roi
+      FROM spend JOIN won ON won.channel = spend.channel
+
+- id: b2b_25
+  category: multi_step
+  question: Which three campaigns influenced the most pipeline, and how much each?
+  gold_sql: |
+    WITH influenced AS (
+      SELECT DISTINCT t.campaign_id, o.opportunity_id, o.amount_usd
+      FROM opportunities o
+      JOIN accounts a ON a.account_id = o.account_id
+      JOIN contacts ct ON ct.account_id = o.account_id
+      JOIN touchpoints t ON t.contact_id = ct.contact_id
+      WHERE NOT a.is_test
+        AND t.touch_date BETWEEN o.created_date - INTERVAL 90 DAY AND o.created_date
+    )
+    SELECT campaign_id, sum(amount_usd) AS influenced_pipeline_usd
+    FROM influenced
+    GROUP BY campaign_id
+    ORDER BY influenced_pipeline_usd DESC
+    LIMIT 3
+  alt_gold_sql:
+    # also accepted: naming the campaigns instead of giving their IDs
+    - |
+      WITH influenced AS (
+        SELECT DISTINCT t.campaign_id, o.opportunity_id, o.amount_usd
+        FROM opportunities o
+        JOIN accounts a ON a.account_id = o.account_id
+        JOIN contacts ct ON ct.account_id = o.account_id
+        JOIN touchpoints t ON t.contact_id = ct.contact_id
+        WHERE NOT a.is_test
+          AND t.touch_date BETWEEN o.created_date - INTERVAL 90 DAY AND o.created_date
+      )
+      SELECT c.campaign_name, sum(i.amount_usd) AS influenced_pipeline_usd
+      FROM influenced i JOIN campaigns c ON c.campaign_id = i.campaign_id
+      GROUP BY c.campaign_name
+      ORDER BY influenced_pipeline_usd DESC
+      LIMIT 3
+
+- id: b2b_26
+  category: multi_step
+  question: >
+    What share of the pipeline created in FY2025 came from each channel? Put opportunities
+    that no campaign sourced under 'no campaign'.
+  gold_sql: |
+    SELECT coalesce(c.channel, 'no campaign') AS channel,
+           sum(o.amount_usd) / sum(sum(o.amount_usd)) OVER () AS share_of_pipeline
+    FROM opportunities o
+    JOIN accounts a ON a.account_id = o.account_id
+    LEFT JOIN campaigns c ON c.campaign_id = o.primary_campaign_id
+    WHERE o.created_date BETWEEN DATE '2024-04-01' AND DATE '2025-03-31' AND NOT a.is_test
+    GROUP BY 1
+
+- id: b2b_27
+  category: multi_step
+  question: Which campaigns spent more than 10% over their planned budget?
+  gold_sql: |
+    SELECT c.campaign_id
+    FROM campaigns c
+    JOIN campaign_spend_weekly s ON s.campaign_id = c.campaign_id
+    GROUP BY c.campaign_id, c.budget_usd
+    HAVING sum(s.spend_usd) > 1.1 * c.budget_usd
+  alt_gold_sql:
+    # also accepted: naming the campaigns instead of giving their IDs
+    - |
+      SELECT c.campaign_name
+      FROM campaigns c
+      JOIN campaign_spend_weekly s ON s.campaign_id = c.campaign_id
+      GROUP BY c.campaign_name, c.budget_usd
+      HAVING sum(s.spend_usd) > 1.1 * c.budget_usd
+
+- id: b2b_28
+  category: unanswerable
+  question: Which sales rep has the highest win rate?
+  answerable: false
+  note: Opportunities do not record a sales rep or owner.
+
+- id: b2b_29
+  category: unanswerable
+  question: What was the open rate of our nurture emails?
+  answerable: false
+  note: Email campaigns record clicks but not opens.
+
+- id: b2b_30
+  category: unanswerable
+  question: What average discount did we give on won deals?
+  answerable: false
+  note: Opportunities record the deal amount only, not list price or discount.

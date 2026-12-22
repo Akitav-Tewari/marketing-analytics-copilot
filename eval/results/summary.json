@@ -1,0 +1,149 @@
+{
+  "generated_at": "2026-12-22T23:44:41",
+  "configs": {
+    "baseline-haiku": {
+      "model": "claude-haiku-4-5-20251001",
+      "mode": "baseline",
+      "questions": 60,
+      "correct": 23,
+      "accuracy": 0.3833,
+      "by_database": {
+        "b2b_marketing": 0.2333,
+        "olist_funnel": 0.5333
+      },
+      "by_category": {
+        "definition": 0.25,
+        "join": 0.0833,
+        "multi_step": 0.25,
+        "simple": 0.6667,
+        "time": 0.3,
+        "unanswerable": 1.0
+      },
+      "answerable_accuracy": 0.3148,
+      "unanswerable_declined": 1.0,
+      "wrongly_declined": 1,
+      "query_errors": 2,
+      "questions_repaired": 0,
+      "repaired_then_correct": 0,
+      "llm_calls": 60,
+      "tokens": {
+        "input_tokens": 87941,
+        "output_tokens": 18617,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      },
+      "cost_usd": 0.181,
+      "cost_per_question_usd": 0.00302,
+      "median_latency_s": 3.168
+    },
+    "copilot-haiku": {
+      "model": "claude-haiku-4-5-20251001",
+      "mode": "copilot",
+      "questions": 60,
+      "correct": 51,
+      "accuracy": 0.85,
+      "by_database": {
+        "b2b_marketing": 0.8667,
+        "olist_funnel": 0.8333
+      },
+      "by_category": {
+        "definition": 0.75,
+        "join": 0.9167,
+        "multi_step": 0.625,
+        "simple": 1.0,
+        "time": 0.9,
+        "unanswerable": 0.8333
+      },
+      "answerable_accuracy": 0.8519,
+      "unanswerable_declined": 0.8333,
+      "wrongly_declined": 0,
+      "query_errors": 0,
+      "questions_repaired": 1,
+      "repaired_then_correct": 0,
+      "llm_calls": 116,
+      "tokens": {
+        "input_tokens": 36498,
+        "output_tokens": 20666,
+        "cache_creation_input_tokens": 8289,
+        "cache_read_input_tokens": 244490
+      },
+      "cost_usd": 0.1746,
+      "cost_per_question_usd": 0.00291,
+      "median_latency_s": 3.904
+    },
+    "baseline-sonnet": {
+      "model": "claude-sonnet-5",
+      "mode": "baseline",
+      "questions": 60,
+      "correct": 26,
+      "accuracy": 0.4333,
+      "by_database": {
+        "b2b_marketing": 0.2333,
+        "olist_funnel": 0.6333
+      },
+      "by_category": {
+        "definition": 0.25,
+        "join": 0.1667,
+        "multi_step": 0.25,
+        "simple": 0.6667,
+        "time": 0.5,
+        "unanswerable": 1.0
+      },
+      "answerable_accuracy": 0.3704,
+      "unanswerable_declined": 1.0,
+      "wrongly_declined": 3,
+      "query_errors": 0,
+      "questions_repaired": 0,
+      "repaired_then_correct": 0,
+      "llm_calls": 60,
+      "tokens": {
+        "input_tokens": 13106,
+        "output_tokens": 21844,
+        "cache_creation_input_tokens": 4887,
+        "cache_read_input_tokens": 93873
+      },
+      "cost_usd": 0.2756,
+      "cost_per_question_usd": 0.00459,
+      "median_latency_s": 3.586
+    },
+    "copilot-sonnet": {
+      "model": "claude-sonnet-5",
+      "mode": "copilot",
+      "questions": 60,
+      "correct": 58,
+      "accuracy": 0.9667,
+      "by_database": {
+        "b2b_marketing": 1.0,
+        "olist_funnel": 0.9333
+      },
+      "by_category": {
+        "definition": 0.9167,
+        "join": 1.0,
+        "multi_step": 1.0,
+        "simple": 1.0,
+        "time": 1.0,
+        "unanswerable": 0.8333
+      },
+      "answerable_accuracy": 0.9815,
+      "unanswerable_declined": 0.8333,
+      "wrongly_declined": 0,
+      "query_errors": 0,
+      "questions_repaired": 0,
+      "repaired_then_correct": 0,
+      "llm_calls": 115,
+      "tokens": {
+        "input_tokens": 23203,
+        "output_tokens": 23609,
+        "cache_creation_input_tokens": 11533,
+        "cache_read_input_tokens": 334457
+      },
+      "cost_usd": 0.3782,
+      "cost_per_question_usd": 0.0063,
+      "median_latency_s": 3.671
+    }
+  },
+  "database_fingerprints": {
+    "olist_funnel": "c9947a8293dbe92e",
+    "b2b_marketing": "894d98377ba5ed99"
+  }
+}

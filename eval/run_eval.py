@@ -6,8 +6,9 @@
     python -m eval.run_eval --configs copilot-haiku --limit 5
 
 Results go to eval/results/: runs.jsonl (one line per configuration and question),
-summary.json and summary.md. Every model response is cached in eval/cache/, so running again
-only calls the API for anything missing, such as a question that hit a network error.
+summary.json and summary.md. Every model response is cached, in eval/cache/ while running and
+packed into eval/cache.jsonl.gz at the end, so running again only calls the API for anything
+missing, such as a question that hit a network error.
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 from copilot import agent  # noqa: E402
 from copilot.databases import DATABASES, get  # noqa: E402
 from copilot.fingerprint import fingerprint  # noqa: E402
-from copilot.llm import ClaudeClient  # noqa: E402
+from copilot.llm import ClaudeClient, pack  # noqa: E402
 from eval.compare import compare  # noqa: E402
 from eval.stubs import OracleClient  # noqa: E402
 
@@ -318,6 +319,9 @@ def main(argv=None) -> None:
     write_markdown(summary, results_dir / "summary.md")
     print()
     print((results_dir / "summary.md").read_text())
+    if not args.oracle:
+        n = pack(EVAL / "cache")
+        print(f"Packed {n} cached responses into eval/cache.jsonl.gz")
     errors = sum(r["reason"] == "api error" for r in records)
     if errors:
         print(f"{errors} answers hit an API error. Run the same command again to retry just those.")

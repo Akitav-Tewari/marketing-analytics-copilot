@@ -58,11 +58,11 @@ st.caption("Plain-English questions to checked, read-only SQL on two marketing d
            "questions with known answers. Built by Akitav Tewari, akitavtewari.com")
 
 m1, m2, m3, m4 = st.columns(4)
-m1.metric(f"{CONFIG_LABELS[best]}: correct", pct(cfgs[best]["accuracy"]),
-          f"{cfgs[best]['correct']} of {cfgs[best]['questions']} questions", delta_color="off")
+m1.metric(f"{CONFIG_LABELS[best]}: {cfgs[best]['correct']} of {cfgs[best]['questions']} correct",
+          pct(cfgs[best]["accuracy"]))
 if twin in cfgs:
-    m2.metric("Same model, schema only", pct(cfgs[twin]["accuracy"]),
-              f"{cfgs[twin]['correct']} of {cfgs[twin]['questions']} questions", delta_color="off")
+    m2.metric(f"Same model, schema only: {cfgs[twin]['correct']} of {cfgs[twin]['questions']}",
+              pct(cfgs[twin]["accuracy"]))
 m3.metric("Unanswerable questions declined", pct(cfgs[best]["unanswerable_declined"]))
 cost = cfgs[best].get("cost_per_question_usd")
 m4.metric("Cost per question", "n/a" if cost is None else f"${cost:.4f}")
@@ -174,7 +174,8 @@ with tab_score:
     } for c in order])
     st.dataframe(table, hide_index=True, width="stretch")
 
-    model = st.radio("Model", sorted({cfgs[c]["model"] for c in order}), horizontal=True,
+    models = sorted({cfgs[c]["model"] for c in order}, key=lambda m: "sonnet" not in m)
+    model = st.radio("Model", models, horizontal=True,
                      format_func=lambda m: "Claude Sonnet 5" if "sonnet" in m else "Claude Haiku 4.5")
     rows = []
     for c in order:
@@ -187,7 +188,8 @@ with tab_score:
     cat = pd.DataFrame(rows)
     if len(cat):
         chart = alt.Chart(cat).mark_bar(cornerRadiusEnd=4).encode(
-            y=alt.Y("Category:N", sort=list(CATEGORY_LABELS.values()), title=None),
+            y=alt.Y("Category:N", sort=list(CATEGORY_LABELS.values()), title=None,
+                    axis=alt.Axis(labelLimit=260)),
             yOffset=alt.YOffset("Mode:N", sort=["Baseline", "Copilot"]),
             x=alt.X("Accuracy:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1]), title="Correct"),
             color=alt.Color("Mode:N", scale=alt.Scale(domain=list(COLOURS), range=list(COLOURS.values())),

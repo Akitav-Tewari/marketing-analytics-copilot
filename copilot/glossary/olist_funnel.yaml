@@ -1,0 +1,168 @@
+database: olist_funnel
+title: Olist marketing funnel and marketplace
+description: >
+  Olist is a Brazilian marketplace that lets small shops sell through large online stores.
+  Its marketing team buys traffic to landing pages where shops sign up to hear more. Each
+  sign-up is a marketing qualified lead (MQL). Sales reps then try to close the lead, and a
+  won lead becomes a seller on the marketplace. The order tables show what sellers sold.
+  Public data published by Olist: leads first contacted June 2017 to May 2018, deals won
+  December 2017 to November 2018, orders September 2016 to October 2018. Money is in
+  Brazilian reais (BRL).
+
+tables:
+  marketing_qualified_leads:
+    description: One row per marketing qualified lead (MQL), a shop that asked to be contacted.
+    columns:
+      mql_id: Lead identifier.
+      first_contact_date: Date the lead first signed up on a landing page.
+      landing_page_id: Landing page the lead signed up on.
+      origin: >
+        Marketing channel that brought the lead. NULL and 'unknown' both mean the channel was
+        not recorded.
+  closed_deals:
+    description: One row per won lead, a shop that signed up as a seller. Leads that were not won are not here.
+    columns:
+      mql_id: The lead that was won. Joins to marketing_qualified_leads.mql_id.
+      seller_id: The new seller. Joins to order_items.seller_id and sellers.seller_id.
+      sdr_id: Sales development representative who qualified the lead.
+      sr_id: Sales representative who closed the deal.
+      won_date: Timestamp the deal was won.
+      business_segment: The seller's market segment, such as home_decor or pet.
+      lead_type: Seller type, such as online_medium, online_big or offline.
+      lead_behaviour_profile: >
+        Personality profile the rep assigned (cat, eagle, wolf, shark). Some rows hold two
+        profiles separated by a comma, such as 'cat, wolf'.
+      has_company: Whether the seller has a registered company. Mostly NULL (not asked).
+      has_gtin: Whether the seller's products have GTIN barcodes. Mostly NULL (not asked).
+      average_stock: Declared stock band, such as '5-20'. Mostly NULL.
+      business_type: reseller or manufacturer.
+      declared_product_catalog_size: Number of products the seller said it would list. Mostly NULL.
+      declared_monthly_revenue: >
+        Monthly revenue the seller declared, in BRL. 0 means the seller did not declare it, not
+        that revenue is zero.
+  sellers:
+    description: >
+      Location of every seller that appears in order_items. Won sellers that never sold
+      anything are missing from this table.
+    columns:
+      seller_id: Seller identifier.
+      seller_zip_code_prefix: First five digits of the seller's postcode.
+      seller_city: Seller's city.
+      seller_state: Two-letter Brazilian state code, such as SP.
+  orders:
+    description: One row per customer order.
+    columns:
+      order_id: Order identifier.
+      customer_id: Customer record for this order. Joins to customers.customer_id.
+      order_status: Order status, such as delivered, shipped or canceled.
+      order_purchase_timestamp: When the order was placed.
+      order_approved_at: When payment was approved.
+      order_delivered_carrier_date: When the order was handed to the carrier.
+      order_delivered_customer_date: When the customer received the order.
+      order_estimated_delivery_date: Delivery date promised to the customer.
+  order_items:
+    description: One row per item in an order. An order can hold items from several sellers.
+    columns:
+      order_id: Order the item belongs to.
+      order_item_id: Item number within the order (1, 2, 3, ...).
+      product_id: Product sold.
+      seller_id: Seller of the item.
+      shipping_limit_date: Deadline for the seller to hand the item to the carrier.
+      price: Item price in BRL, excluding freight.
+      freight_value: Freight charged for the item in BRL.
+  order_reviews:
+    description: Customer review of an order. Almost every order has one review.
+    columns:
+      review_id: Review identifier.
+      order_id: Order reviewed.
+      review_score: Score from 1 (worst) to 5 (best).
+      review_creation_date: When the review survey was sent.
+      review_answer_timestamp: When the customer answered.
+  products:
+    description: One row per product.
+    columns:
+      product_id: Product identifier.
+      product_category_name: Category name in Portuguese. Join product_category_name_translation for English.
+      product_photos_qty: Number of photos on the listing.
+      product_weight_g: Weight in grams.
+  customers:
+    description: One row per order's customer record.
+    columns:
+      customer_id: Customer record, unique to each order.
+      customer_unique_id: The real customer. Use this to count customers or repeat buyers.
+      customer_zip_code_prefix: First five digits of the customer's postcode.
+      customer_city: Customer's city.
+      customer_state: Two-letter Brazilian state code.
+  product_category_name_translation:
+    description: English names for the Portuguese product categories.
+    columns:
+      product_category_name: Category name in Portuguese.
+      product_category_name_english: Category name in English.
+
+joins:
+  - closed_deals.mql_id = marketing_qualified_leads.mql_id
+  - closed_deals.seller_id = order_items.seller_id
+  - closed_deals.seller_id = sellers.seller_id
+  - order_items.order_id = orders.order_id
+  - order_items.product_id = products.product_id
+  - orders.customer_id = customers.customer_id
+  - order_reviews.order_id = orders.order_id
+  - products.product_category_name = product_category_name_translation.product_category_name
+
+rules:
+  - >
+    When grouping or filtering by lead origin, treat NULL origin as 'unknown' so that both
+    forms of an unrecorded channel fall in one 'unknown' group: coalesce(origin, 'unknown').
+  - Leave out orders whose order_status is 'canceled' or 'unavailable' from sales, GMV and item counts.
+  - Use product_category_name_english when a question names or asks for product categories.
+  - Report shares and rates as fractions between 0 and 1 unless the question asks for a percentage.
+
+definitions:
+  MQL: A row in marketing_qualified_leads. Count MQLs with count(*) on that table.
+  Won lead / closed deal / acquired seller: A lead that has a row in closed_deals.
+  Lead conversion rate: >
+    Won leads divided by MQLs for the same group of leads, for example the leads from one
+    origin or the leads first contacted in one month. Start from marketing_qualified_leads and
+    left join closed_deals so that leads with no deal still count in the denominator.
+  Days to close: date_diff('day', first_contact_date, CAST(won_date AS DATE)) for a won lead.
+  GMV (sales): >
+    Gross merchandise value: sum of order_items.price, excluding freight_value, over orders that
+    are not canceled or unavailable. Seller GMV uses the items with that seller_id. Date it by
+    orders.order_purchase_timestamp.
+  Active seller: An acquired seller with at least one item in an order that is not canceled or unavailable.
+  Seller review score: >
+    Average review_score over the orders that contain at least one item from the seller, with
+    each order counted once per seller.
+  Customer: customer_unique_id. customer_id is a new value for every order.
+  On-time delivery: >
+    A delivered order whose order_delivered_customer_date is on or before
+    order_estimated_delivery_date.
+
+examples:
+  - question: Which sales development rep qualified the most won leads, and how many?
+    sql: |
+      SELECT sdr_id, count(*) AS won_leads
+      FROM closed_deals
+      GROUP BY sdr_id
+      ORDER BY won_leads DESC
+      LIMIT 1
+  - question: What was the total GMV of acquired sellers in the health_beauty segment?
+    sql: |
+      SELECT sum(oi.price) AS gmv
+      FROM closed_deals d
+      JOIN order_items oi ON oi.seller_id = d.seller_id
+      JOIN orders o ON o.order_id = oi.order_id
+      WHERE d.business_segment = 'health_beauty'
+        AND o.order_status NOT IN ('canceled', 'unavailable')
+  - question: Which three product categories had the most items sold by acquired sellers?
+    sql: |
+      SELECT t.product_category_name_english AS category, count(*) AS items
+      FROM closed_deals d
+      JOIN order_items oi ON oi.seller_id = d.seller_id
+      JOIN orders o ON o.order_id = oi.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      LEFT JOIN product_category_name_translation t ON t.product_category_name = p.product_category_name
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      GROUP BY category
+      ORDER BY items DESC
+      LIMIT 3

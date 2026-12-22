@@ -1,0 +1,174 @@
+database: b2b_marketing
+title: Kestrel Power Systems B2B marketing warehouse (simulated)
+description: >
+  Kestrel Power Systems is a fictional maker of gas turbines, grid equipment, wind services and
+  asset performance software. It sells to utilities, industrial firms and data centres in five
+  regions. Marketing runs campaigns across seven channels; campaigns create leads, sales
+  qualifies them, and qualified leads become opportunities. Data runs from 1 April 2023 to
+  31 March 2026. Treat 31 March 2026 as today. All money is in US dollars.
+
+tables:
+  accounts:
+    description: One row per company in the CRM.
+    columns:
+      account_id: Account identifier.
+      account_name: Company name.
+      industry: Industry, such as utilities or data_centres.
+      region: Sales region of the account.
+      country: Country of the account.
+      employee_band: Company size band.
+      is_target_account: True if the account is on the account-based marketing (ABM) target list.
+      is_test: True for internal test, demo and training accounts.
+      created_date: Date the account was created in the CRM.
+  contacts:
+    description: One row per person at an account.
+    columns:
+      contact_id: Contact identifier.
+      account_id: The contact's company.
+      job_level: Seniority, such as Director or C-suite.
+      job_function: Function, such as engineering or procurement.
+      created_date: Date the contact was created.
+      email_opt_in: Whether the contact accepts marketing email.
+  campaigns:
+    description: One row per marketing campaign.
+    columns:
+      campaign_id: Campaign identifier.
+      campaign_name: Campaign name. It starts with the fiscal year and quarter the campaign launched in.
+      channel: Marketing channel of the campaign.
+      product_line: Product line the campaign promotes.
+      region: Region the campaign targets, or 'Global' if it targets every region.
+      start_date: First day of the campaign.
+      end_date: Last day of the campaign.
+      budget_usd: Planned budget. This is a plan, not money spent.
+  campaign_spend_weekly:
+    description: Actual spend and ad delivery per campaign per week.
+    columns:
+      campaign_id: Campaign.
+      week_start: Monday that starts the week.
+      spend_usd: Money actually spent that week.
+      impressions: Ad impressions. NULL for channels without ads (email, webinar, trade_show, content_syndication).
+      clicks: Ad or email clicks. NULL for webinar, trade_show and content_syndication.
+  touchpoints:
+    description: One row each time a contact engaged with a campaign.
+    columns:
+      touch_id: Touchpoint identifier.
+      contact_id: Contact who engaged.
+      campaign_id: Campaign engaged with.
+      touch_date: Date of the engagement.
+      touch_type: Kind of engagement, such as form_fill, webinar_attended or booth_visit.
+  leads:
+    description: One row per lead. A contact can have more than one lead over time.
+    columns:
+      lead_id: Lead identifier.
+      contact_id: Contact the lead belongs to.
+      created_date: Date the lead was created.
+      lead_source: How the lead arrived. 'campaign' means a marketing campaign created it.
+      lead_source_campaign_id: Campaign that created the lead. NULL when lead_source is not 'campaign'.
+      lead_status: >
+        Current stage only: open, mql, sql, converted (became an opportunity) or disqualified.
+        A lead that moved past MQL no longer shows 'mql' here.
+      mql_date: Date the lead became a marketing qualified lead (MQL). NULL if it never did.
+      sql_date: Date sales accepted the lead as a sales qualified lead (SQL). NULL if it never did.
+      lead_score: Marketing lead score from 1 to 100.
+  opportunities:
+    description: One row per sales opportunity.
+    columns:
+      opportunity_id: Opportunity identifier.
+      account_id: Account the opportunity is with.
+      source_lead_id: Lead the opportunity came from. NULL if sales created it directly.
+      primary_campaign_id: Campaign that sourced the opportunity. NULL if no campaign did.
+      product_line: Product line being sold.
+      created_date: Date the opportunity was created.
+      close_date: Date it was won or lost. NULL while it is still open.
+      stage: prospecting, qualification, proposal, negotiation, closed_won or closed_lost.
+      amount_usd: Deal value in USD.
+  web_traffic_daily:
+    description: Website sessions per day per traffic channel, from web analytics.
+    columns:
+      traffic_date: Day.
+      channel: Traffic channel, such as organic_search or paid_social.
+      sessions: Sessions.
+      engaged_sessions: Sessions that lasted at least 10 seconds or viewed two pages.
+      form_submissions: Contact form submissions.
+
+joins:
+  - contacts.account_id = accounts.account_id
+  - touchpoints.contact_id = contacts.contact_id
+  - touchpoints.campaign_id = campaigns.campaign_id
+  - leads.contact_id = contacts.contact_id
+  - leads.lead_source_campaign_id = campaigns.campaign_id
+  - opportunities.account_id = accounts.account_id
+  - opportunities.source_lead_id = leads.lead_id
+  - opportunities.primary_campaign_id = campaigns.campaign_id
+  - campaign_spend_weekly.campaign_id = campaigns.campaign_id
+
+rules:
+  - >
+    Always leave out internal test accounts (accounts.is_test = true) and every contact, lead,
+    touchpoint and opportunity that belongs to them, unless the question asks about test
+    accounts. Join through contacts and accounts to apply this.
+  - >
+    The fiscal year runs from 1 April to 31 March and is named after the calendar year it ends
+    in: FY2025 is 1 April 2024 to 31 March 2025. Fiscal Q1 is April to June, Q2 July to
+    September, Q3 October to December and Q4 January to March. "Last fiscal year" means FY2025,
+    because FY2026 is the current year.
+  - Spend means actual spend from campaign_spend_weekly.spend_usd. Never use campaigns.budget_usd for spend.
+  - Report rates and shares as fractions between 0 and 1 unless the question asks for a percentage.
+  - A region question about pipeline, revenue or win rate uses the account's region (accounts.region).
+
+definitions:
+  Spend: >
+    sum(campaign_spend_weekly.spend_usd). Spend in a period uses week_start to date it. Spend by
+    channel or product line joins campaigns.
+  CTR (click-through rate): sum(clicks) / sum(impressions) over rows where impressions is not NULL.
+  MQL: >
+    A lead with a non-NULL mql_date, whatever its lead_status. Count MQLs in a period by
+    mql_date. MQLs from a campaign or channel use leads.lead_source_campaign_id.
+  SQL (sales qualified lead): A lead with a non-NULL sql_date. Count SQLs in a period by sql_date.
+  MQL to SQL conversion rate: Of the leads that became MQLs in a period, the share that also have an sql_date.
+  Cost per MQL: Spend of a set of campaigns divided by the MQLs those campaigns sourced, both over the campaigns' whole life.
+  Sourced pipeline: >
+    sum(amount_usd) of opportunities created in the period (by created_date), in any stage.
+    Pipeline sourced by a campaign or channel uses opportunities.primary_campaign_id.
+  Won revenue (bookings): sum(amount_usd) of opportunities with stage 'closed_won', dated by close_date.
+  Win rate: >
+    Number of opportunities closed won divided by number closed won or closed lost, among
+    opportunities that closed in the period (by close_date). Open opportunities are not counted.
+  Open pipeline: sum(amount_usd) of opportunities whose stage is not closed_won or closed_lost.
+  Sales cycle: date_diff('day', created_date, close_date) for closed won opportunities.
+  Marketing ROI (return on spend): >
+    Won revenue from opportunities sourced by a set of campaigns, divided by the spend of those
+    campaigns, both over the campaigns' whole life.
+  Influenced opportunity: >
+    An opportunity is influenced by a campaign if any contact at the opportunity's account had a
+    touchpoint with that campaign in the 90 days up to and including the opportunity's
+    created_date. Count each opportunity once per campaign.
+  Engagement rate: sum(engaged_sessions) / sum(sessions).
+  Form conversion rate: sum(form_submissions) / sum(sessions).
+
+examples:
+  - question: How much did we spend on paid social in FY2025?
+    sql: |
+      SELECT sum(s.spend_usd) AS spend_usd
+      FROM campaign_spend_weekly s
+      JOIN campaigns c ON c.campaign_id = s.campaign_id
+      WHERE c.channel = 'paid_social'
+        AND s.week_start BETWEEN DATE '2024-04-01' AND DATE '2025-03-31'
+  - question: How many MQLs did webinar campaigns create in Q1 of FY2026?
+    sql: |
+      SELECT count(*) AS mqls
+      FROM leads l
+      JOIN campaigns c ON c.campaign_id = l.lead_source_campaign_id
+      JOIN contacts ct ON ct.contact_id = l.contact_id
+      JOIN accounts a ON a.account_id = ct.account_id
+      WHERE c.channel = 'webinar'
+        AND NOT a.is_test
+        AND l.mql_date BETWEEN DATE '2025-04-01' AND DATE '2025-06-30'
+  - question: What was our win rate in FY2025?
+    sql: |
+      SELECT count(*) FILTER (WHERE o.stage = 'closed_won') * 1.0
+             / count(*) FILTER (WHERE o.stage IN ('closed_won', 'closed_lost')) AS win_rate
+      FROM opportunities o
+      JOIN accounts a ON a.account_id = o.account_id
+      WHERE NOT a.is_test
+        AND o.close_date BETWEEN DATE '2024-04-01' AND DATE '2025-03-31'
